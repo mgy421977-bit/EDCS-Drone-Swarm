@@ -9,21 +9,39 @@ It is intended for environments where GPS may be intermittent or denied, communi
 
 ---
 
-## Research Identity & Network
+## Quick Start
 
-**EDCS — Emergent Drone Coordination System**
+```bash
+git clone https://github.com/mgy421977-bit/EDCS-Drone-Swarm.git
+cd EDCS-Drone-Swarm
+pip install -r requirements.txt
+python src/edcs_swarm_sim.py --drones 15 --formation grid --steps 200
+```
 
-EDCS is a **research / simulation prototype** for decentralized, self-healing drone swarm coordination. It is **not** an operational or certified military/defense system. Current results come from architecture definition and a Python 2D simulation; they should not be read as field-proven operational performance, electronic-warfare immunity, or certified reliability.
+### Useful options
+
+```bash
+# Self-healing test (disable drone 3 at step 50)
+python src/edcs_swarm_sim.py --drones 15 --loss 3 --loss_step 50 --steps 200
+
+# Circle formation
+python src/edcs_swarm_sim.py --drones 12 --formation circle --steps 150
+```
+
+Output frames are saved as `edcs_step_XXXX.png`.
+
+---
+
+## Research Identity & Links
+
+EDCS is a **research / simulation prototype**. It is **not** an operational or certified military/defense system. Current results come from architecture definition and a Python 2D simulation.
 
 | Resource | URL |
 |----------|-----|
-| EDCS canonical project page | https://vitavoltglobal.com/edcs.html |
+| EDCS project page | https://vitavoltglobal.com/edcs.html |
 | EDCS research page | https://vitavoltglobal.com/research/edcs.html |
 | Vitavolt Research | https://vitavoltglobal.com/research/ |
-| Research publication map | https://vitavoltglobal.com/research/publications.html |
 | This repository | https://github.com/mgy421977-bit/EDCS-Drone-Swarm |
-
-Vitavolt Global → Vitavolt Research → EDCS → this repository.
 
 ---
 
@@ -38,105 +56,80 @@ Most existing drone swarm systems rely on centralized command-and-control. This 
 
 **EDCS is designed to address these weaknesses** through three core architectural ideas (evaluated in the current 2D simulation):
 
-1. **Reference Signal Propagation** – Distributed formation initialization via nearest-neighbor signal chaining
-2. **Adaptive Artificial Potential Fields** – Smooth, collision-avoiding motion control in the model
-3. **Distributed Self-Healing** – Detection and recovery from simulated drone loss while preserving formation shape
+1. **Reference Signal Propagation** – Distributed formation initialization via nearest-neighbor signal chaining  
+2. **Adaptive Artificial Potential Fields** – Smooth, collision-avoiding motion control  
+3. **Distributed Self-Healing** – Detection and recovery from simulated drone loss while preserving formation shape  
 
-The architecture targets **minimum communication** (primarily passive Bluetooth RSSI in the design) and explores operation under intermittent or denied GPS as a research direction—not as a certified field capability.
+The architecture targets **minimum communication** (primarily passive Bluetooth RSSI in the design) and explores operation under intermittent or denied GPS as a research direction.
 
 ---
 
-## Key Technical Features (design / simulation)
+## Key Technical Features (Design / Simulation)
 
 | Feature | Description |
 |--------|-------------|
-| Fully Decentralized | No permanent central command or leader drone in the architecture |
-| Self-Healing (sim) | Automatic reformation after simulated drone loss while preserving formation shape |
-| Low Communication Load | Design preference for primarily passive Bluetooth RSSI |
-| GPS resilience (design objective) | Intended to operate with intermittent or denied GPS; not field-validated |
-| Scalable (local decisions) | Local decision-making is intended to support natural scaling |
-| Adaptive Motion | Potential-field based trajectories in the simulation model |
+| Fully Decentralized | No permanent central command or leader drone |
+| Self-Healing (sim) | Automatic reformation after simulated drone loss |
+| Low Communication Load | Design preference for passive Bluetooth RSSI |
+| GPS Resilience (design objective) | Intended to work with intermittent/denied GPS |
+| Local Decision Making | Supports natural scaling |
+| Adaptive Motion | Potential-field based trajectories |
 
 ---
 
 ## Core Algorithms
 
 ### 1. Reference Signal Propagation
-In the model, the first drone that obtains reliable positioning becomes a temporary Reference Drone and broadcasts a Reference Signal (position + formation pattern + scale). The signal propagates only to the nearest neighbor (highest RSSI), creating a low-overhead distributed chain that initializes the formation.
+The first drone with reliable positioning becomes a temporary Reference Drone and broadcasts a Reference Signal (position + formation pattern + scale). The signal propagates only to the nearest neighbor (highest RSSI), forming a low-overhead distributed initialization chain.
 
 ### 2. Adaptive Artificial Potential Fields
 
-Total force on each drone in the model:
-
-```
+```text
 F = F_rep + F_coh + F_goal
 ```
 
-- **F_rep** (Repulsive): Collision avoidance term
-- **F_coh** (Cohesive): Swarm integrity term
-- **F_goal** (Attractive): Mission objective term
-
-This produces smooth trajectories and collision avoidance behavior in simulation.
+- **F_rep** – Collision avoidance  
+- **F_coh** – Swarm integrity  
+- **F_goal** – Mission objective  
 
 ### 3. Distributed Self-Healing
-Every drone continuously monitors its neighbors via RSSI in the model. When a missing neighbor is detected, a local query is initiated. If no response is received, the swarm reforms while preserving the overall formation shape (simulation behavior).
+Each drone monitors neighbors via RSSI. When a missing neighbor is detected, a local query is initiated. If no response is received, the swarm reforms while preserving overall formation shape.
 
 ---
 
-## Intended application domains (research targets)
+## Intended Application Domains (Research Targets)
 
-Candidate domains for future evaluation—not proven operational deployments:
+- Agricultural spraying  
+- Disaster response & search-and-rescue  
+- Area scanning & security  
+- UAV coordination research  
+- Corridor / infrastructure monitoring concepts  
 
-- **Agricultural spraying** – Large-area coverage with formation resilience as a design goal
-- **Disaster response & search-and-rescue** – Operation in infrastructure-degraded and low-signal environments (research target)
-- **Area scanning & security** – Persistent coverage concepts under study
-- **UAV coordination research** – Resilience to single-point failures and degraded navigation as architectural goals (not a certified tactical or defense product)
-- **Corridor / infrastructure monitoring concepts** – Continuous monitoring scenarios as possible future pilots
-
----
-
-## Simulation Status
-
-Current implementation includes:
-- Python-based 2D swarm simulation
-- Reference signal chain initialization
-- Adaptive potential field motion
-- Self-healing under random drone loss
-- Visual validation of formation stability
-
-Simulation code is located in `src/`.
-
-Hardware prototype, UWB integration, and field trials remain **planned**, not completed.
+These are candidate domains for future evaluation — not proven operational deployments.
 
 ---
 
-## Anne AI & Ethical Framework
+## Development Status
 
-EDCS is being developed within Vitavolt’s broader technology vision that also includes **ANNE** (ANNE — AGI-Oriented Open Cognitive Architecture) as a related research thread focused on cognitive orchestration and responsible autonomy.
-
-The long-term research goal is to explore whether ethical decision layers and multi-agent coordination principles from ANNE-style architectures can inform physical swarm systems such as EDCS. This remains a research direction, not an integrated product claim.
-
----
-
-## Current Development Status
-
-- Conceptual architecture: Completed
-- Mathematical model: Defined
-- Simulation prototype: Implemented
-- Technical documentation: Available
-- Hardware prototype: Planned
-- UWB integration: Planned
-- Field trials: Planned
+| Stage | Status |
+|------|--------|
+| Conceptual architecture | Completed |
+| Mathematical model | Defined |
+| 2D simulation prototype | Implemented |
+| Technical documentation | Available |
+| Hardware prototype | Planned |
+| UWB integration | Planned |
+| Field trials | Planned |
 
 ---
 
 ## Repository Structure
 
-```
+```text
 EDCS-Drone-Swarm/
 ├── src/
-│   └── edcs_swarm_sim.py          # Core simulation
-├── EDCS_Makale.pdf                # Technical paper
+│   └── edcs_swarm_sim.py      # Core 2D simulation
+├── EDCS_Makale.pdf            # Technical paper
 ├── EDCS_Technical_Presentation.pptx
 ├── requirements.txt
 ├── LICENSE
@@ -145,18 +138,21 @@ EDCS-Drone-Swarm/
 
 ---
 
+## Anne AI Context
+
+EDCS is developed within Vitavolt’s broader technology vision that also includes **ANNE** (AGI-Oriented Open Cognitive Architecture). Long-term research interest includes exploring whether ethical multi-agent coordination principles can inform physical swarm systems. This remains a research direction, not an integrated product claim.
+
+---
+
 ## Collaboration & Funding
 
 EDCS is positioned as a strategic research technology within **Vitavolt Global Enerji**.
 
-We are open to:
-
+Open to:
 - Technical collaboration
 - Research partnerships
 - Pilot projects
 - Investment and funding discussions
-
-If you are interested in contributing, testing, or supporting the development of EDCS, please get in touch.
 
 ---
 
