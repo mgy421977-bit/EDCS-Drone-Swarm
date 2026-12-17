@@ -11,6 +11,21 @@ It is intended for environments where GPS may be intermittent or denied, communi
 
 ---
 
+## Design principle (commands & GPS)
+
+EDCS does **not** issue complex per-drone orders (“you are #3, go to this coordinate”).
+Each unit follows only local deterministic rules: separation, cohesion, goal pull, and self-healing.
+
+**GPS is used once:**
+1. The first unit with a reliable fix becomes a **temporary reference**.
+2. It broadcasts formation pattern + scale to the nearest neighbor (highest RSSI).
+3. The signal chains through the swarm and initializes the formation.
+4. After that, **no permanent leader, no central beacon, and no continuous GPS** are required for motion or coordination.
+
+Everything after initialization is local math.
+
+---
+
 ## Quick Start
 
 ```bash
@@ -58,12 +73,12 @@ Most existing drone swarm systems rely on centralized command-and-control. This 
 
 **EDCS is designed to address these weaknesses** through core architectural ideas (evaluated in the current 2D simulation):
 
-1. **Reference Signal Propagation** – Distributed formation initialization via nearest-neighbor signal chaining  
+1. **Reference Signal Propagation** – One-shot GPS + nearest-neighbor chain to initialize formation  
 2. **Adaptive Artificial Potential Fields** – Smooth, collision-avoiding motion control  
 3. **Distributed Self-Healing** – Detection and recovery from simulated drone loss while preserving formation shape  
-4. **Score-based adaptive gains** – Local + group incentives that adjust force weights without a permanent leader (learning-free, potential-game inspired)
+4. **Score-based adaptive gains** – Local + group incentives that adjust force weights without a permanent leader (learning-free)
 
-The architecture targets **minimum communication** (primarily passive Bluetooth RSSI in the design) and explores operation under intermittent or denied GPS as a research direction.
+No AI/learning is required for the core loop. All updates are deterministic math.
 
 ---
 
@@ -72,19 +87,20 @@ The architecture targets **minimum communication** (primarily passive Bluetooth 
 | Feature | Description |
 |--------|-------------|
 | Fully Decentralized | No permanent central command or leader drone |
+| GPS one-shot only | Used only to pick a temporary reference for initial formation |
+| No central beacon | After init, motion is local rules only |
 | Self-Healing (sim) | Automatic reformation after simulated drone loss |
-| Score-adaptive gains | Local and group scores modulate repulsion, cohesion, and goal weights |
+| Score-adaptive gains | Local and group scores modulate force weights |
 | Low Communication Load | Design preference for passive Bluetooth RSSI |
-| GPS Resilience (design objective) | Intended to work with intermittent/denied GPS |
-| Local Decision Making | Supports natural scaling |
+| Deterministic core | No neural net / MARL required for base behavior |
 | Adaptive Motion | Potential-field based trajectories |
 
 ---
 
 ## Core Algorithms
 
-### 1. Reference Signal Propagation
-The first drone with reliable positioning becomes a temporary Reference Drone and broadcasts a Reference Signal (position + formation pattern + scale). The signal propagates only to the nearest neighbor (highest RSSI), forming a low-overhead distributed initialization chain.
+### 1. Reference Signal Propagation (GPS once)
+The first drone that obtains a reliable position fix becomes a **temporary** Reference Drone and broadcasts a Reference Signal (formation pattern + scale). The signal propagates only to the nearest neighbor (highest RSSI). After the chain completes, the temporary role ends. There is no permanent leader and no ongoing GPS requirement for coordination.
 
 ### 2. Adaptive Artificial Potential Fields
 
@@ -118,8 +134,6 @@ K_coh  = K_coh0  · (1 + γ_c · (1 − R_group))
 K_goal = K_goal0 · (1 + γ_g · R_local)
 ```
 
-This is a lightweight, learning-free incentive layer in the same family as potential-game ideas used in multi-agent vehicle coordination research: individual metrics influence collective behavior without a central controller.
-
 ---
 
 ## Intended Application Domains (Research Targets)
@@ -142,6 +156,7 @@ These are candidate domains for future evaluation — not proven operational dep
 | Mathematical model | Defined |
 | 2D simulation prototype | Implemented |
 | Score-based adaptive gains | Implemented (2026-12-17) |
+| GPS one-shot / no permanent leader clarified | Documented (2026-12-17) |
 | Technical documentation | Available |
 | Hardware prototype | Planned |
 | UWB integration | Planned |
@@ -166,7 +181,7 @@ EDCS-Drone-Swarm/
 
 ## Anne AI Context
 
-EDCS is developed within Vitavolt’s broader technology vision that also includes **ANNE** (AGI-Oriented Open Cognitive Architecture). Long-term research interest includes exploring whether ethical multi-agent coordination principles can inform physical swarm systems. This remains a research direction, not an integrated product claim.
+EDCS is developed within Vitavolt’s broader technology vision that also includes **ANNE** (AGI-Oriented Open Cognitive Architecture). Long-term research interest includes exploring whether ethical multi-agent coordination principles can inform physical swarm systems. This remains a research direction, not an integrated product claim. EDCS core coordination itself does not depend on AI learning.
 
 ---
 
