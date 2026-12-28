@@ -17,6 +17,7 @@ def test_disconnected_graph_does_not_falsely_initialize():
     swarm.run_reference_signal_init()
     assert not swarm.formation_ready
     assert sum(d.slot is not None for d in swarm.drones) == 1
+    assert swarm.slot_coverage() == pytest.approx(1 / 3)
 
 
 def test_velocity_norm_is_limited():
@@ -112,3 +113,13 @@ def test_update_rejects_non_finite_dt():
 def test_constructor_rejects_non_finite_scale():
     with pytest.raises(ValueError, match="finite and positive"):
         EDCSSwarm(n_drones=2, world_size=float("inf"))
+
+
+def test_slot_coverage_tracks_only_active_assigned_drones():
+    swarm = EDCSSwarm(n_drones=3)
+    for drone in swarm.drones:
+        drone.slot = drone.position.copy()
+    swarm.drones[2].active = False
+    assert swarm.slot_coverage() == pytest.approx(1.0)
+    swarm.drones[1].slot = None
+    assert swarm.slot_coverage() == pytest.approx(0.5)
