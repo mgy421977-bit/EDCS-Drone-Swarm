@@ -1,0 +1,73 @@
+import numpy as np
+import pytest
+
+from src.edcs_swarm_sim import EDCSSwarm, V_MAX, RECOVERY_STABLE_STEPS
+
+
+def separated_swarm():
+    swarm = EDCSSwarm(n_drones=3, formation="grid", neighbor_radius=1.0)
+    swarm.drones[0].position = np.array([0.0, 0.0])
+    swarm.drones[1].position = np.array([20.0, 20.0])
+    swarm.drones[2].position = np.array([-20.0, -20.0])
+    return swarm
+
+
+def test_disconnected_graph_does_not_falsely_initialize():
+    swarm = separated_swarm()
+    swarm.run_reference_signal_init()
+    assert not swarm.formation_ready
+    assert sum(d.slot is not None for d in swarm.drones) == 1
+
+
+def test_velocity_norm_is_limited():
+    swarm = EDCSSwarm(n_drones=4, formation="grid")
+    for d in swarm.drones:
+        d.slot = d.position.copy()
+        d.velocity = np.array([3.0, 3.0])
+    swarm.update(goal=None, step=1)
+    assert all(np.linalg.norm(d.velocity) <= V_MAX + 1e-9 for d in swarm.drones)
+
+
+def test_recovery_needs_stable_window():
+    swarm = EDCSSwarm(n_drones=2)
+    for d in swarm.drones:
+        d.slot = d.position.copy()
+        d.velocity = np.zeros(2)
+    swarm.simulate_drone_loss(1, step=5)
+    for step in range(6, 6 + RECOVERY_STABLE_STEPS - 1):
+        swarm.update(goal=None, step=step)
+        assert swarm.recovery_step is None
+    swarm.update(goal=None, step=6 + RECOVERY_STABLE_STEPS - 1)
+    assert swarm.recovery_step == 15
+
+
+def test_recovery_unavailable_for_incomplete_survivor_slots():
+    swarm = separated_swarm()
+    swarm.run_reference_signal_init()
+    swarm.simulate_drone_loss(2, step=1)
+    assert not swarm.recovery_tracking_available
+    for step in range(2, 25):
+        swarm.update(goal=None, step=step)
+    assert swarm.recovery_step is None
+
+
+def test_invalid_loss_id_is_rejected():
+    swarm = EDCSSwarm(n_drones=3)
+    with pytest.raises(ValueError):
+        swarm.simulate_drone_loss(99, step=3)
+
+
+def test_cli_rejects_random_formation():
+    import subprocess, sys
+    result = subprocess.run([sys.executable, "src/edcs_swarm_sim.py", "--formation", "random"],
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "invalid choice" in result.stderr
+
+
+def test_cli_rejects_zero_plot_interval():
+    import subprocess, sys
+    result = subprocess.run([sys.executable, "src/edcs_swarm_sim.py", "--plot_every", "0"],
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "--plot_every must be greater than zero" in result.stderr
