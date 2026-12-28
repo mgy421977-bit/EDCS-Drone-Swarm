@@ -40,6 +40,7 @@ V_MAX = 3.0
 SLOT_PULL = 1.1
 NEAR_COLLISION_DIST = 3.0
 RECOVERY_ERROR_THRESHOLD = 6.0
+RECOVERY_STABLE_STEPS = 10
 
 
 @dataclass
@@ -79,6 +80,16 @@ class EDCSSwarm:
         self.loss_step: Optional[int] = None
         self.recovery_step: Optional[int] = None
         self.pre_loss_error: Optional[float] = None
+        self.recovery_baseline_error: Optional[float] = None
+        self.recovery_streak_count: int = 0
+        self.recovery_ids: Set[int] = set()
+        self.recovery_tracking_available: bool = False
+        self.recovery_survivor_count: int = 0
+
+        if n_drones <= 0:
+            raise ValueError("n_drones must be positive")
+        if formation not in {"grid", "circle"}:
+            raise ValueError("formation must be 'grid' or 'circle'")
 
         self._scatter_drones()
 
@@ -121,7 +132,7 @@ class EDCSSwarm:
         ref.slot = absolute_slots[0].copy()
 
         self.chain_log.append(
-            f"GPS one-shot: drone {ref.id} is temporary reference at {origin}"
+            f"Simulated temporary reference (no GPS input): drone {ref.id} at {origin}"
         )
 
         informed: Set[int] = {ref.id}
@@ -157,23 +168,14 @@ class EDCSSwarm:
                 )
                 progressed = True
             if not progressed:
-                for carrier_id in list(informed):
-                    carrier = self.drones[carrier_id]
-                    for d in active:
-                        if d.id in informed or not slot_queue:
-                            continue
-                        slot_idx = slot_queue.pop(0)
-                        d.has_ref = True
-                        d.slot = absolute_slots[slot_idx].copy()
-                        informed.add(d.id)
-                        self.chain_log.append(
-                            f"  chain(fallback): {carrier.id} → {d.id} (slot {slot_idx})"
-                        )
+                # Do not claim propagation where no valid neighbor link exists.
+                break
 
         self.ref_active = False
-        self.formation_ready = True
+        self.formation_ready = len(informed) == len(active)
         self.chain_log.append(
-            f"Reference role ended. Formation signal delivered to {len(informed)}/{len(active)} drones."
+            f"Reference role ended. Signal delivered to {len(informed)}/{len(active)} drones; "
+            f"formation_ready={self.formation_ready}."
         )
         for line in self.chain_log:
             print(line)
@@ -228,7 +230,8 @@ class EDCSSwarm:
     def self_healing(self, drone: Drone) -> np.ndarray:
         if not drone.active:
             return np.zeros(2)
-        active_neighbors = [d for d in self.drones if d.id != drone.id and d.active]
+        # Self-healing remains local: only currently reachable geometric neighbors participate.
+        active_neighbors = self.get_neighbors(drone)
         if not active_neighbors:
             return np.zeros(2)
         distances = [np.linalg.norm(drone.position - n.position) for n in active_neighbors]
@@ -277,10 +280,10 @@ class EDCSSwarm:
     # ------------------------------------------------------------------
     # Metrics
     # ------------------------------------------------------------------
-    def formation_error(self) -> float:
+    def formation_error(self, drone_ids: Optional[Set[int]] = None) -> float:
         errs = []
         for d in self.drones:
-            if d.active and d.slot is not None:
+            if d.active and d.slot is not None and (drone_ids is None or d.id in drone_ids):
                 errs.append(float(np.linalg.norm(d.position - d.slot)))
         return float(np.mean(errs)) if errs else 0.0
 
@@ -332,7 +335,10 @@ class EDCSSwarm:
                 + 0.4 * heal
             )
 
-            new_vel = np.clip(drone.velocity + total_force * dt, -V_MAX, V_MAX)
+            new_vel = drone.velocity + total_force * dt
+            speed = float(np.linalg.norm(new_vel))
+            if speed > V_MAX:
+                new_vel = new_vel * (V_MAX / speed)
             new_velocities.append(new_vel)
 
         for i, drone in enumerate(self.drones):
@@ -366,22 +372,39 @@ class EDCSSwarm:
             self.loss_step is not None
             and self.recovery_step is None
             and step > self.loss_step
-            and self.pre_loss_error is not None
+            and self.recovery_tracking_available
         ):
-            if ferr <= max(RECOVERY_ERROR_THRESHOLD, self.pre_loss_error * 1.15):
+            recovery_error = self.formation_error(self.recovery_ids)
+            threshold = max(RECOVERY_ERROR_THRESHOLD, (self.recovery_baseline_error or 0.0) * 1.15)
+            if recovery_error <= threshold:
+                self.recovery_streak_count += 1
+            else:
+                self.recovery_streak_count = 0
+            if self.recovery_streak_count >= RECOVERY_STABLE_STEPS:
                 self.recovery_step = step
 
     def simulate_drone_loss(self, drone_id: int, step: int):
+        if step <= 0:
+            raise ValueError("loss step must be positive")
+        target = next((d for d in self.drones if d.id == drone_id), None)
+        if target is None or not target.active:
+            raise ValueError(f"active drone id not found: {drone_id}")
         self.pre_loss_error = self.formation_error()
+        survivors = [d for d in self.drones if d.active and d.id != drone_id]
+        self.recovery_ids = {d.id for d in survivors if d.slot is not None}
+        self.recovery_survivor_count = len(survivors)
+        self.recovery_tracking_available = bool(survivors) and len(self.recovery_ids) == len(survivors)
+        self.recovery_baseline_error = (
+            self.formation_error(self.recovery_ids) if self.recovery_tracking_available else None
+        )
+        self.recovery_streak_count = 0
         self.loss_step = step
-        for drone in self.drones:
-            if drone.id == drone_id:
-                drone.active = False
-                print(
-                    f"⚠️  Drone {drone_id} disabled at step {step} "
-                    f"(pre-loss formation error={self.pre_loss_error:.2f})"
-                )
-                break
+        target.active = False
+        print(
+            f"⚠️  Drone {drone_id} disabled at step {step} "
+            f"(pre-loss formation error={self.pre_loss_error:.2f}; "
+            f"survivor baseline={self.recovery_baseline_error if self.recovery_baseline_error is not None else 'unavailable'})"
+        )
 
     def export_csv(self, path: str = "edcs_metrics.csv"):
         if not self.metrics_log:
@@ -419,7 +442,7 @@ class EDCSSwarm:
             lines.append(f"Final formation error: {final['formation_error']:.2f}")
             lines.append(f"Mean formation error:  {float(np.mean(ferrs)):.2f}")
             lines.append(f"Min formation error:   {float(np.min(ferrs)):.2f}")
-            lines.append(f"Total near-collision events (sum): {int(np.sum(colls))}")
+            lines.append(f"Near-collision pair-step observations (sum): {int(np.sum(colls))}")
             lines.append(f"Final active drones:   {final['active']}")
 
         if self.loss_step is not None:
@@ -431,7 +454,15 @@ class EDCSSwarm:
                     f"(+{self.recovery_step - self.loss_step} steps)"
                 )
             else:
-                lines.append("Recovery step:         not reached within run")
+                lines.append(
+                    f"Recovery step:         not confirmed within run "
+                    f"(need {RECOVERY_STABLE_STEPS} consecutive stable steps)"
+                )
+            if self.recovery_baseline_error is not None:
+                lines.append(f"Survivor baseline error: {self.recovery_baseline_error:.2f}")
+                lines.append(f"Recovery stable streak:  {self.recovery_streak_count}/{RECOVERY_STABLE_STEPS}")
+            else:
+                lines.append("Recovery metric:        unavailable (not all survivors have valid slots)")
 
         lines.append("Core: deterministic local rules — no AI learning, no permanent leader")
         lines.append("=" * 60)
@@ -520,7 +551,7 @@ class EDCSSwarm:
         plt.title(
             f"EDCS prototype — step {step} | Active {active_n}/{self.n_drones}"
             f"{score_txt}\n"
-            f"GPS one-shot ref was #{self.ref_id}; no permanent leader"
+            f"Simulated temporary reference was #{self.ref_id}; no GPS sensor input"
         )
         plt.legend(loc="upper right")
         plt.tight_layout()
@@ -532,18 +563,33 @@ def main():
     parser = argparse.ArgumentParser(description="EDCS Swarm Prototype")
     parser.add_argument("--drones", type=int, default=15)
     parser.add_argument(
-        "--formation", type=str, default="grid", choices=["grid", "circle", "random"]
+        "--formation", type=str, default="grid", choices=["grid", "circle"]
     )
     parser.add_argument("--steps", type=int, default=250)
     parser.add_argument("--loss", type=int, default=None)
     parser.add_argument("--loss_step", type=int, default=80)
     parser.add_argument("--plot_every", type=int, default=25)
     parser.add_argument("--csv", type=str, default="edcs_metrics.csv")
+    parser.add_argument("--seed", type=int, default=None, help="Optional NumPy random seed")
     args = parser.parse_args()
+
+    if args.drones <= 0:
+        parser.error("--drones must be greater than zero")
+    if args.steps <= 0:
+        parser.error("--steps must be greater than zero")
+    if args.plot_every <= 0:
+        parser.error("--plot_every must be greater than zero")
+    if args.loss is not None:
+        if not 0 <= args.loss < args.drones:
+            parser.error("--loss must identify an existing drone (0 <= loss < drones)")
+        if not 1 <= args.loss_step <= args.steps:
+            parser.error("--loss_step must be between 1 and --steps")
+    if args.seed is not None:
+        np.random.seed(args.seed)
 
     print("=" * 60)
     print("EDCS — Emergent Drone Coordination System (prototype)")
-    print("Scatter → GPS one-shot → signal chain → local rules only")
+    print("Scatter → simulated reference → neighbor chain → local rules only")
     print("=" * 60)
 
     swarm = EDCSSwarm(n_drones=args.drones, formation=args.formation)
