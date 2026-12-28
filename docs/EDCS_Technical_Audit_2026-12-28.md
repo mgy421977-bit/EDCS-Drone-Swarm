@@ -30,6 +30,7 @@ The baseline was a 2D point-agent simulation with deterministic force rules, slo
 - Require recovery threshold to persist for 10 consecutive steps and compute it over the survivor set; recovery is unavailable if survivor slot coverage is incomplete.
 - Reject invalid drone loss IDs/steps, invalid counts, invalid plotting intervals, unsupported formation choices, and invalid physical scale parameters.
 - Add `--seed` support for reproducible initialization.
+- Add active-drone slot coverage to CSV metrics and summary output so partial assignment cannot be confused with full formation coverage.
 - Clarify metric terminology and repository scope in README.
 
 ## Baseline demo observations
@@ -43,7 +44,7 @@ These are single unseeded software runs, not statistically meaningful performanc
 
 ## Regression test plan
 
-The test suite covers disconnected propagation, repeat-initialization state reset, speed norm, persistent recovery, invalid loss IDs, unsupported patterns, invalid plot intervals, missing survivor slots, and non-finite numeric inputs. Run with `python -m pytest -q`. The branch CI result is recorded in PR #4.
+The test suite covers disconnected propagation, repeat-initialization state reset, slot coverage, speed norm, persistent recovery, invalid loss IDs, unsupported patterns, invalid plot intervals, missing survivor slots, and non-finite numeric inputs. Run with `python -m pytest -q`. The branch CI result is recorded in PR #4.
 
 ## Remaining scope and risks
 
