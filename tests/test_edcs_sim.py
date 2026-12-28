@@ -71,3 +71,16 @@ def test_cli_rejects_zero_plot_interval():
                             capture_output=True, text=True)
     assert result.returncode != 0
     assert "--plot_every must be greater than zero" in result.stderr
+
+def test_missing_slots_cannot_trigger_recovery():
+    swarm = EDCSSwarm(n_drones=3, formation="grid", neighbor_radius=1.0)
+    swarm.drones[0].position = np.array([0.0, 0.0])
+    swarm.drones[1].position = np.array([20.0, 20.0])
+    swarm.drones[2].position = np.array([-20.0, -20.0])
+    swarm.run_reference_signal_init()
+    assert swarm.formation_ready is False
+    swarm.simulate_drone_loss(2, step=1)
+    assert swarm.recovery_tracking_available is False
+    for step in range(2, 25):
+        swarm.update(goal=None, step=step)
+    assert swarm.recovery_step is None
