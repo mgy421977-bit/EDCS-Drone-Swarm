@@ -37,7 +37,7 @@ Valid patterns are `grid` and `circle`. Invalid counts, loss parameters, and zer
 python -m pytest -q
 ```
 
-Tests cover disconnected initialization, speed-vector norm limiting, stable recovery, invalid inputs, and incomplete survivor slot assignments.
+Tests cover disconnected initialization, repeated-initialization reset, speed-vector norm limiting, stable recovery, invalid inputs (including non-finite values), and incomplete survivor slot assignments.
 
 ## Limitations
 
