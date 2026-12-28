@@ -55,3 +55,19 @@ EDCS mevcut haliyle deterministik kuvvet kurallarıyla çalışan bir 2D sürü 
 ## 6. Güvenlik ve kapsam notu
 
 Bu rapor yalnızca araştırma simülasyonunun yazılım kalitesini ve iddia-doğrulama tutarlılığını değerlendirir. Fiziksel drone sürüsü için operasyonel kullanım, güvenli uçuş veya savunma yeterliliği iddiası içermez. `main` branch'ine hiçbir değişiklik yapılmamıştır.
+
+
+## 7. Correction pass and verification (2026-12-28)
+
+Changes committed only on `edcs/audit-demo-2026-12-28`; `main` remains unchanged.
+
+- Removed the fallback that assigned slots without a valid geometric neighbor path. `formation_ready` is true only when all active drones received a slot.
+- Clarified that the temporary reference is simulated and no GPS sensor/input is read.
+- Restricted the self-healing heuristic to currently reachable geometric neighbors.
+- Limited the velocity vector norm to `V_MAX`, not each component independently.
+- Removed the unsupported `random` formation CLI choice.
+- Added CLI validation for positive counts/plot interval and valid loss drone/step.
+- Added optional `--seed` for deterministic initial scatter.
+- Added a ten-consecutive-step recovery threshold, evaluated only over survivors with valid assigned slots. Recovery is unavailable when survivor slot coverage is incomplete.
+
+Automated tests cover disconnected propagation, vector speed limit, persistent recovery, missing survivor slots, invalid loss IDs and CLI validation. These tests are software-level checks only and do not validate radio/RSSI, GPS, IMU, aircraft dynamics, flight safety or field operation.
