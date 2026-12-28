@@ -43,7 +43,7 @@ These are single unseeded software runs, not statistically meaningful performanc
 
 ## Regression test plan
 
-The test suite covers disconnected propagation, speed norm, persistent recovery, invalid loss IDs, unsupported patterns, invalid plot intervals, and missing survivor slots. Run with `python -m pytest -q`. Successful execution must be recorded after running in a clean environment.
+The test suite covers disconnected propagation, repeat-initialization state reset, speed norm, persistent recovery, invalid loss IDs, unsupported patterns, invalid plot intervals, missing survivor slots, and non-finite numeric inputs. Run with `python -m pytest -q`. The branch CI result is recorded in PR #4.
 
 ## Remaining scope and risks
 
