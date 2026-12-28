@@ -84,3 +84,31 @@ def test_missing_slots_cannot_trigger_recovery():
     for step in range(2, 25):
         swarm.update(goal=None, step=step)
     assert swarm.recovery_step is None
+
+def test_reinitialization_clears_stale_slots_and_reference_state():
+    swarm = EDCSSwarm(n_drones=3, neighbor_radius=10.0)
+    for i, drone in enumerate(swarm.drones):
+        drone.position = np.array([float(i), 0.0])
+    swarm.run_reference_signal_init()
+    assert swarm.formation_ready
+    assert all(drone.slot is not None for drone in swarm.drones)
+
+    swarm.drones[1].position = np.array([100.0, 100.0])
+    swarm.drones[2].position = np.array([-100.0, -100.0])
+    swarm.run_reference_signal_init()
+
+    assert not swarm.formation_ready
+    assert sum(drone.slot is not None for drone in swarm.drones) == 1
+    assert sum(drone.has_ref for drone in swarm.drones) == 1
+    assert len(swarm.chain_log) == 2
+
+
+def test_update_rejects_non_finite_dt():
+    swarm = EDCSSwarm(n_drones=2)
+    with pytest.raises(ValueError, match="finite and positive"):
+        swarm.update(dt=float("nan"))
+
+
+def test_constructor_rejects_non_finite_scale():
+    with pytest.raises(ValueError, match="finite and positive"):
+        EDCSSwarm(n_drones=2, world_size=float("inf"))
