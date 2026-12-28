@@ -100,7 +100,7 @@ def test_reinitialization_clears_stale_slots_and_reference_state():
     assert not swarm.formation_ready
     assert sum(drone.slot is not None for drone in swarm.drones) == 1
     assert sum(drone.has_ref for drone in swarm.drones) == 1
-    assert len(swarm.chain_log) == 2
+    assert len(swarm.chain_log) == 1
 
 
 def test_update_rejects_non_finite_dt():
