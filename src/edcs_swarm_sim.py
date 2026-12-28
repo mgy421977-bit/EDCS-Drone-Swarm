@@ -90,8 +90,9 @@ class EDCSSwarm:
             raise ValueError("n_drones must be positive")
         if formation not in {"grid", "circle"}:
             raise ValueError("formation must be 'grid' or 'circle'")
-        if world_size <= 0 or neighbor_radius <= 0 or slot_spacing <= 0:
-            raise ValueError("world_size, neighbor_radius and slot_spacing must be positive")
+        scale_values = np.asarray([world_size, neighbor_radius, slot_spacing], dtype=float)
+        if not np.all(np.isfinite(scale_values)) or np.any(scale_values <= 0):
+            raise ValueError("world_size, neighbor_radius and slot_spacing must be finite and positive")
 
         self._scatter_drones()
 
@@ -119,6 +120,15 @@ class EDCSSwarm:
         return slots
 
     def run_reference_signal_init(self) -> None:
+        # Reinitialization must not retain stale assignments from an earlier run.
+        for drone in self.drones:
+            drone.has_ref = False
+            drone.slot = None
+        self.ref_id = None
+        self.ref_active = False
+        self.formation_ready = False
+        self.chain_log.clear()
+
         active = [d for d in self.drones if d.active]
         if not active:
             return
@@ -289,8 +299,8 @@ class EDCSSwarm:
         return count
 
     def update(self, dt: float = 0.5, goal: Optional[np.ndarray] = None, step: int = 0):
-        if dt <= 0:
-            raise ValueError("dt must be positive")
+        if not np.isfinite(dt) or dt <= 0:
+            raise ValueError("dt must be finite and positive")
         new_velocities: List[np.ndarray] = []
         step_scores = []
 
