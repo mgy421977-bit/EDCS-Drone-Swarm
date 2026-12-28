@@ -40,6 +40,17 @@ python -m pytest -q
 
 Tests cover disconnected initialization, repeated-initialization reset, speed-vector norm limiting, stable recovery, invalid inputs (including non-finite values), and incomplete survivor slot assignments.
 
+## Project links
+
+- [EDCS project overview](https://vitavoltglobal.com/edcs.html)
+- [EDCS research page](https://vitavoltglobal.com/research/edcs.html)
+- [VitaVolt research](https://vitavoltglobal.com/research/)
+- [Source repository](https://github.com/mgy421977-bit/EDCS-Drone-Swarm)
+
+## Collaboration
+
+Technical review and research collaboration are welcome. Please use GitHub issues for reproducible defects, proposed experiments, and documentation corrections.
+
 ## Limitations
 
 This model is 2D and does not include aircraft dynamics, aerodynamics, actuator limits, battery, wind, sensor noise, radio packet loss/latency/bandwidth, real RSSI ranging, IMU integration, EKF localization, or hardware-in-the-loop. IMU/RSSI concepts elsewhere in the repository remain conceptual until implemented and separately validated. Simulation outputs are not flight or safety certification.
