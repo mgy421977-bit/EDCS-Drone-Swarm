@@ -11,7 +11,7 @@ EDCS is an experimental decentralized coordination model using local geometric n
 - Initialization propagates through geometric neighbor links only. Disconnected graphs remain partially initialized; no synthetic fallback links are created.
 - Local motion uses separation, alignment, cohesion, slot attraction, goal attraction, and a neighbor-local heuristic.
 - Optional simulated drone loss. Recovery requires the survivor formation-error threshold to remain valid for 10 consecutive steps and is unavailable if any survivor lacks an assigned slot.
-- CSV metrics and PNG snapshots.
+- CSV metrics (including active slot coverage) and PNG snapshots.
 - Optional `--seed` parameter for reproducible initial scatter.
 
 ## Run
@@ -27,7 +27,8 @@ Valid patterns are `grid` and `circle`. Invalid counts, loss parameters, and zer
 
 ## Metric interpretation
 
-- `formation_error`: mean distance from active agents with assigned slots to their assigned target.
+- `formation_error`: mean distance from active agents with assigned slots to their assigned target; read together with `slot_coverage` so partial assignments are not mistaken for a complete formation.
+- `slot_coverage`: fraction of active drones that currently have an assigned slot.
 - `near_collisions`: close active-agent pairs counted at each simulation step. Summing this column is pair-step observations, not unique collision events.
 - `recovery_step`: a simplified software indicator requiring 10 consecutive valid survivor-error steps. It is not proof of physical swarm recovery.
 
