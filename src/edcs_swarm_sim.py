@@ -4,7 +4,7 @@ EDCS - Emergent Drone Coordination System (prototype simulation)
 
 Pipeline:
   1) Scatter drones (no prior formation)
-  2) One-shot GPS: pick temporary reference
+  2) Select a simulated temporary reference (no GPS input)
   3) Reference signal chains nearest-neighbor → assign formation slots
   4) Temporary reference role ends
   5) Motion = local rules only (potential field + self-healing + score gains)
