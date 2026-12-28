@@ -90,6 +90,8 @@ class EDCSSwarm:
             raise ValueError("n_drones must be positive")
         if formation not in {"grid", "circle"}:
             raise ValueError("formation must be 'grid' or 'circle'")
+        if world_size <= 0 or neighbor_radius <= 0 or slot_spacing <= 0:
+            raise ValueError("world_size, neighbor_radius and slot_spacing must be positive")
 
         self._scatter_drones()
 
@@ -287,6 +289,8 @@ class EDCSSwarm:
         return count
 
     def update(self, dt: float = 0.5, goal: Optional[np.ndarray] = None, step: int = 0):
+        if dt <= 0:
+            raise ValueError("dt must be positive")
         new_velocities: List[np.ndarray] = []
         step_scores = []
 
