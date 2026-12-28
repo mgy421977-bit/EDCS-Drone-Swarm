@@ -120,57 +120,44 @@ class EDCSSwarm:
         active = [d for d in self.drones if d.active]
         if not active:
             return
-
         ref = min(active, key=lambda d: d.id)
         self.ref_id = ref.id
         self.ref_active = True
         ref.has_ref = True
-
-        pattern = self._build_slot_pattern()
-        origin = ref.position.copy()
-        absolute_slots = [origin + p for p in pattern]
+        absolute_slots = [ref.position.copy() + p for p in self._build_slot_pattern()]
         ref.slot = absolute_slots[0].copy()
-
         self.chain_log.append(
-            f"Simulated temporary reference (no GPS input): drone {ref.id} at {origin}"
+            f"Simulated temporary reference (no GPS input): drone {ref.id} at {ref.position}"
         )
-
         informed: Set[int] = {ref.id}
         slot_queue = list(range(1, len(absolute_slots)))
-
-        safety = 0
-        while len(informed) < len(active) and slot_queue and safety < self.n_drones * 3:
-            safety += 1
+        while slot_queue:
             progressed = False
             for carrier_id in list(informed):
                 carrier = self.drones[carrier_id]
                 if not carrier.active:
                     continue
-                candidates = []
-                for d in active:
-                    if d.id in informed:
-                        continue
-                    dist = np.linalg.norm(carrier.position - d.position)
-                    if dist < self.neighbor_radius * 1.5:
-                        candidates.append((dist, d))
+                candidates = [
+                    (float(np.linalg.norm(carrier.position - d.position)), d)
+                    for d in active if d.id not in informed
+                    and np.linalg.norm(carrier.position - d.position) < self.neighbor_radius * 1.5
+                ]
                 if not candidates:
                     continue
-                candidates.sort(key=lambda x: x[0])
-                _, nxt = candidates[0]
-                if not slot_queue:
-                    break
+                candidates.sort(key=lambda item: item[0])
+                dist, nxt = candidates[0]
                 slot_idx = slot_queue.pop(0)
                 nxt.has_ref = True
                 nxt.slot = absolute_slots[slot_idx].copy()
                 informed.add(nxt.id)
                 self.chain_log.append(
-                    f"  chain: {carrier.id} → {nxt.id} (slot {slot_idx}, d={candidates[0][0]:.1f})"
+                    f"chain: {carrier.id} -> {nxt.id} (slot {slot_idx}, d={dist:.1f})"
                 )
                 progressed = True
+                if not slot_queue:
+                    break
             if not progressed:
-                # Do not claim propagation where no valid neighbor link exists.
                 break
-
         self.ref_active = False
         self.formation_ready = len(informed) == len(active)
         self.chain_log.append(
@@ -179,6 +166,7 @@ class EDCSSwarm:
         )
         for line in self.chain_log:
             print(line)
+
 
     def get_neighbors(self, drone: Drone) -> List[Drone]:
         out = []
@@ -230,13 +218,12 @@ class EDCSSwarm:
     def self_healing(self, drone: Drone) -> np.ndarray:
         if not drone.active:
             return np.zeros(2)
-        # Self-healing remains local: only currently reachable geometric neighbors participate.
-        active_neighbors = self.get_neighbors(drone)
-        if not active_neighbors:
+        neighbors = self.get_neighbors(drone)
+        if not neighbors:
             return np.zeros(2)
-        distances = [np.linalg.norm(drone.position - n.position) for n in active_neighbors]
-        closest = active_neighbors[int(np.argmin(distances))]
+        closest = min(neighbors, key=lambda n: np.linalg.norm(drone.position - n.position))
         return 0.3 * (closest.position - drone.position)
+
 
     def local_score(
         self, drone: Drone, goal: Optional[np.ndarray], neighbors: List[Drone]
@@ -281,11 +268,14 @@ class EDCSSwarm:
     # Metrics
     # ------------------------------------------------------------------
     def formation_error(self, drone_ids: Optional[Set[int]] = None) -> float:
-        errs = []
-        for d in self.drones:
-            if d.active and d.slot is not None and (drone_ids is None or d.id in drone_ids):
-                errs.append(float(np.linalg.norm(d.position - d.slot)))
+        errs = [
+            float(np.linalg.norm(d.position - d.slot))
+            for d in self.drones
+            if d.active and d.slot is not None
+            and (drone_ids is None or d.id in drone_ids)
+        ]
         return float(np.mean(errs)) if errs else 0.0
+
 
     def near_collision_count(self) -> int:
         active = [d for d in self.drones if d.active]
