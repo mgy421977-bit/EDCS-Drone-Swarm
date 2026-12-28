@@ -28,6 +28,26 @@ Everything after initialization is local math. No AI learning in the core loop.
 
 ---
 
+## IMU + RSSI Fusion (New – AirPods-inspired)
+
+Inspired by the low-latency IMU-based head tracking in Apple AirPods (accelerometer + gyroscope + sensor fusion), EDCS can be extended with onboard MEMS IMU data for better relative state estimation.
+
+**Key idea:**
+- Each drone runs short-term inertial odometry (1–3 s horizon).
+- Neighbors exchange compact IMU packets (~20–40 bytes @ 10–20 Hz): orientation (quaternion or yaw) + velocity delta.
+- Local EKF / complementary filter fuses **RSSI distance** + **IMU relative motion**.
+- Reference Signal periodically resets accumulated drift (yaw + position offset).
+
+**Benefits:**
+- Tighter formation holding (especially under wind).
+- Faster and more accurate self-healing (direction-aware).
+- Better APF force computation (distance + bearing).
+- Still fully decentralized and low-bandwidth.
+
+Detailed mathematical model and integration pseudo-code: see `docs/IMU_RSSI_Fusion.md`.
+
+---
+
 ## Quick Start
 
 ```bash
@@ -152,6 +172,7 @@ Candidate domains only — not field-validated deployments.
 | Hardware prototype | Planned |
 | UWB integration | Planned |
 | Field trials | Planned |
+| IMU + RSSI fusion | Conceptual (docs added) |
 
 ---
 
@@ -161,6 +182,8 @@ Candidate domains only — not field-validated deployments.
 EDCS-Drone-Swarm/
 ├── src/
 │   └── edcs_swarm_sim.py      # Full prototype simulation
+├── docs/
+│   └── IMU_RSSI_Fusion.md     # IMU fusion model & pseudo-code
 ├── EDCS_Makale.pdf
 ├── EDCS_Technical_Presentation.pptx
 ├── requirements.txt
