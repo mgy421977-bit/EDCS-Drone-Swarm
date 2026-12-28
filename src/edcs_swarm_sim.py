@@ -289,6 +289,13 @@ class EDCSSwarm:
         return float(np.mean(errs)) if errs else 0.0
 
 
+    def slot_coverage(self) -> float:
+        active = [d for d in self.drones if d.active]
+        if not active:
+            return 0.0
+        assigned = sum(d.slot is not None for d in active)
+        return assigned / len(active)
+
     def near_collision_count(self) -> int:
         active = [d for d in self.drones if d.active]
         count = 0
@@ -350,6 +357,7 @@ class EDCSSwarm:
                 "mean_group": float(np.mean([s["group"] for s in step_scores])),
                 "mean_total": float(np.mean([s["total"] for s in step_scores])),
                 "formation_error": ferr,
+                "slot_coverage": self.slot_coverage(),
                 "near_collisions": ncoll,
                 "active": active_count,
             }
@@ -402,6 +410,7 @@ class EDCSSwarm:
             "mean_group",
             "mean_total",
             "formation_error",
+            "slot_coverage",
             "near_collisions",
             "active",
         ]
@@ -423,6 +432,7 @@ class EDCSSwarm:
             ferrs = [m["formation_error"] for m in self.metrics_log]
             colls = [m["near_collisions"] for m in self.metrics_log]
             lines.append(f"Final formation error: {final['formation_error']:.2f}")
+            lines.append(f"Final slot coverage:   {final['slot_coverage']:.1%}")
             lines.append(f"Mean formation error:  {float(np.mean(ferrs)):.2f}")
             lines.append(f"Min formation error:   {float(np.min(ferrs)):.2f}")
             lines.append(f"Near-collision pair-step observations (sum): {int(np.sum(colls))}")
