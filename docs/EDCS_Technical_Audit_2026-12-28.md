@@ -1,73 +1,58 @@
-# EDCS — Teknik Denetim ve Demo Hazırlık Raporu
-**Tarih:** 2026-12-28  
-**İncelenen taban:** `main` @ `de1d26e413b36bc4e7666d83156a3803ab040956`  
-**Çalışma branch'i:** `edcs/audit-demo-2026-12-28`  
-**Kapsam:** Mevcut 2D simülasyonun denetimi; yeni mimari/özellik geliştirmesi yok.
+# EDCS — Technical Audit and Demo Readiness
+**Date:** 2026-12-28  
+**Baseline:** `main` at `de1d26e413b36bc4e7666d83156a3803ab040956`  
+**Work branch:** `edcs/audit-demo-2026-12-28`  
+**Scope:** Static source review and software simulation validation; no new architecture or feature expansion.
 
-## 1. Yönetici özeti
+## Executive summary
 
-EDCS mevcut haliyle deterministik kuvvet kurallarıyla çalışan bir 2D sürü simülasyonu prototipidir. Kodda formasyon hedeflerine çekim, komşu etkileşimleri, skor tabanlı katsayı ayarı ve CSV/görsel çıktısı bulunur. Ancak README'deki bazı ifadeler mevcut uygulamanın kanıtladığından daha güçlüdür. Bu sürüm gerçek GPS ölçümü, gerçek RSSI/radyo bağlantısı, IMU füzyonu veya fiziksel uçuş doğrulaması yapmaz.
+The baseline was a 2D point-agent simulation with deterministic force rules, slot attraction, geometric neighborhoods, loss simulation, metrics and plots. It did not read GPS, model radio RSSI, fuse IMU data, or represent physical aircraft dynamics. Several README claims exceeded what the source proved.
 
-**Demo durumu:** Kaynak kod ve çalıştırma komutları incelendi; bu denetim oturumunda tam uygulama yerel ortamda çalıştırılamadı. Çalışma konteynerinin GitHub'a doğrudan ağ erişimi DNS aşamasında başarısız oldu. Bu nedenle çalışma sonucu/başarı metriği üretilmiş gibi raporlanmıyor.
+## Baseline defects found
 
-## 2. Bulgular
+1. Temporary reference was selected by lowest drone ID, not by a GPS fix.
+2. Reference initialization could bypass disconnected neighbor links by assigning remaining slots via fallback.
+3. `formation_ready` could be set true after incomplete propagation.
+4. Self-healing was nearest-agent attraction, not slot-loss detection/reassignment.
+5. Collision summary summed close-pair observations across time steps, not unique collision events.
+6. Recovery checked only remaining active drones and could trigger immediately after a loss.
+7. The CLI exposed `random` although slot construction fell through to grid.
+8. Velocity components were clipped independently; vector magnitude could exceed the limit.
+9. CLI values such as zero `plot_every`, invalid loss IDs, and out-of-range loss steps were not validated.
 
-| Öncelik | Bulgu | Etki |
-|---|---|---|
-| Kritik | Referans seçimi GPS fix okumuyor; en küçük ID'li aktif drone'u referans seçiyor. | "One-shot GPS" iddiası kod tarafından doğrulanmıyor. |
-| Kritik | Referans zinciri ilerlemediğinde fallback, bağlantı mesafesini kontrol etmeden kalan dronelara slot atıyor. | Dağıtık komşu zinciri/erişilebilirlik kanıtı geçersizleşiyor. |
-| Yüksek | `formation_ready=True`, bütün aktif dronelara slot ulaştığı doğrulanmadan atanıyor. | Kısmi başlatma başarılıymış gibi raporlanabilir. |
-| Yüksek | `self_healing()` en yakın aktif drone'a doğru basit çekim kuvveti uyguluyor. | Kayıp slotu tespit etme, yeniden tahsis ve bağlantı onarımı uygulanmıyor. |
-| Yüksek | Çarpışma metriği her adımda yakın çiftleri sayıyor; özet bu değerleri topluyor. | "Toplam olay" aslında çift-zaman/adım gözlem sayısı; benzersiz çarpışma olayı değil. |
-| Yüksek | Kayıp sonrası formasyon hatası yalnızca aktif dronelardan hesaplanıyor. | Dronenin kaybı hata metriğini yapay biçimde düşürebilir; kurtarma erken ilan edilebilir. |
-| Orta | `random` CLI seçeneği, slot üretiminde grid dalına düşüyor. | Kullanıcı random seçtiğini sanırken grid alıyor. |
-| Orta | Hız `np.clip` ile eksen bazında sınırlandırılıyor. | 2D hız vektörünün normu V_MAX'i aşabilir (en çok yaklaşık √2·V_MAX). |
-| Orta | Drones/steps/plot_every/loss ID/loss_step için girdi doğrulaması yok. | Geçersiz girdiler hatalı sonuç veya çalışma zamanı hatası üretebilir. |
+## Corrections on the work branch
 
-## 3. Kanıt sınırları
+- Removed disconnected-graph fallback; `formation_ready` now requires successful slot delivery to all active drones.
+- Reset slot/reference state before initialization to prevent stale assignments.
+- Explicitly call the temporary reference simulated; no GPS input is claimed.
+- Restrict the local healing heuristic to geometric neighbors inside communication-radius proxy.
+- Cap velocity by vector norm rather than component-wise clipping.
+- Require recovery threshold to persist for 10 consecutive steps and compute it over the survivor set; recovery is unavailable if survivor slot coverage is incomplete.
+- Reject invalid drone loss IDs/steps, invalid counts, invalid plotting intervals, unsupported formation choices, and invalid physical scale parameters.
+- Add `--seed` support for reproducible initialization.
+- Clarify metric terminology and repository scope in README.
 
-- `requirements.txt`: yalnızca `numpy` ve `matplotlib`.
-- README, IMU+RSSI füzyonunu konsept/dokümantasyon olarak tanımlıyor; simülatör kodunda IMU, RSSI, EKF veya gerçek radyo katmanı yok.
-- Komşuluklar fiziksel mesafeyle hesaplanıyor; paket kaybı, gecikme, bant genişliği veya bağlantı kesilmesi modellenmiyor.
-- Simülasyon 2D ve basitleştirilmiş kuvvet modeli kullanıyor; aerodinamik, batarya, rüzgâr, sensör gürültüsü, aktüatör sınırları ve gerçek uçuş kontrol döngüsü yok.
-- Bu nedenle sonuçlar yalnızca yazılım prototipi içi davranış göstergesidir; uçuş güvenliği veya saha başarısı kanıtı değildir.
+## Baseline demo observations
 
-## 4. Demo öncesi kabul testleri
+Unseeded baseline software runs completed successfully:
+- Grid: 15 drones / 250 steps; final formation error 8.65; mean 10.88; minimum 7.03; summed close-pair observations 1,878.
+- Circle: 12 drones / 200 steps; final error 13.63; mean 15.23; minimum 12.17; summed close-pair observations 1,427.
+- Loss: 15 drones / 250 steps, drone 3 removed at step 80; final active count 14; baseline reported recovery at step 81 (+1), illustrating the premature-recovery defect.
 
-1. **Tekrarlanabilirlik:** Sabit random seed ile aynı girdiler aynı CSV metriklerini üretmeli.
-2. **Formasyon başlatma:** Bağlantı grafiği kopuksa başlatma başarısız/kısmi olarak raporlanmalı; fallback ile görünmez slot dağıtımı yapılmamalı.
-3. **Slot bütünlüğü:** Her aktif drone için benzersiz ve geçerli slot ataması doğrulanmalı.
-4. **Kayıp testi:** Geçerli drone kaybında aktif sayısı tam bir azalmalı; geçersiz ID reddedilmeli.
-5. **Kurtarma metriği:** Kayıp sonrası ölçüm, kayıp öncesi aktif drone/slot kapsamıyla karşılaştırılmalı; eşik belirli sayıda ardışık adım korunmadan recovery denmemeli.
-6. **Çarpışma metriği:** Yakın çift sayısı, benzersiz çiftler ve adım bazlı gözlemler ayrı isimlerle raporlanmalı.
-7. **Hız sınırı:** Hız vektör normu `<= V_MAX` olmalı.
-8. **CLI doğrulama:** Pozitif drone/step sayısı, pozitif plot aralığı, geçerli kayıp ID ve adım aralığı zorunlu olmalı.
-9. **Çalıştırma çıktısı:** Grid ve circle için PNG + CSV + özet rapor üretimi doğrulanmalı.
+These are single unseeded software runs, not statistically meaningful performance claims or flight validation.
 
-## 5. Önerilen çalışma sırası
+## Regression test plan
 
-- Aşama A — mevcut kodu değişiklik yapmadan çalıştırma ve temel çıktıları alma.
-- Aşama B — deterministik seed ve test edilebilir giriş noktası ekleme.
-- Aşama C — yukarıdaki metrik/başlatma/CLI kusurlarını yalnızca mevcut mimari içinde düzeltme.
-- Aşama D — grid/circle + drone-loss senaryolarını yeniden çalıştırma ve CSV sonuçlarını raporlama.
-- Aşama E — daha sonra, ayrı bir doğrulama aşaması olarak SITL/HIL değerlendirmesi.
+The test suite covers disconnected propagation, speed norm, persistent recovery, invalid loss IDs, unsupported patterns, invalid plot intervals, and missing survivor slots. Run with `python -m pytest -q`. Successful execution must be recorded after running in a clean environment.
 
-## 6. Güvenlik ve kapsam notu
+## Remaining scope and risks
 
-Bu rapor yalnızca araştırma simülasyonunun yazılım kalitesini ve iddia-doğrulama tutarlılığını değerlendirir. Fiziksel drone sürüsü için operasyonel kullanım, güvenli uçuş veya savunma yeterliliği iddiası içermez. `main` branch'ine hiçbir değişiklik yapılmamıştır.
+- The current proximity test is Euclidean simulation geometry, not actual radio connectivity or RSSI.
+- The IMU/RSSI document is conceptual; there is no IMU, RSSI or EKF implementation in the simulator.
+- No wind, aerodynamic model, battery, actuator constraints, packet loss, latency, bandwidth, localization drift, SITL or HIL is implemented.
+- The local-neighbor attraction heuristic is not yet a formally verified distributed recovery protocol.
+- This branch does not implement the new per-drone task verification / READY-signal state machine. That requirement is tracked separately in Trello pending specification.
 
+## Change control
 
-## 7. Correction pass and verification (2026-12-28)
-
-Changes committed only on `edcs/audit-demo-2026-12-28`; `main` remains unchanged.
-
-- Removed the fallback that assigned slots without a valid geometric neighbor path. `formation_ready` is true only when all active drones received a slot.
-- Clarified that the temporary reference is simulated and no GPS sensor/input is read.
-- Restricted the self-healing heuristic to currently reachable geometric neighbors.
-- Limited the velocity vector norm to `V_MAX`, not each component independently.
-- Removed the unsupported `random` formation CLI choice.
-- Added CLI validation for positive counts/plot interval and valid loss drone/step.
-- Added optional `--seed` for deterministic initial scatter.
-- Added a ten-consecutive-step recovery threshold, evaluated only over survivors with valid assigned slots. Recovery is unavailable when survivor slot coverage is incomplete.
-
-Automated tests cover disconnected propagation, vector speed limit, persistent recovery, missing survivor slots, invalid loss IDs and CLI validation. These tests are software-level checks only and do not validate radio/RSSI, GPS, IMU, aircraft dynamics, flight safety or field operation.
+All modifications are on `edcs/audit-demo-2026-12-28`. The `main` branch must not be changed or merged without separate review and explicit authorization.
