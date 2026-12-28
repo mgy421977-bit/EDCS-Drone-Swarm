@@ -302,58 +302,43 @@ class EDCSSwarm:
 
         active = [d for d in self.drones if d.active]
         active_count = len(active)
-        center = (
-            np.mean([d.position for d in active], axis=0) if active_count else None
-        )
+        center = np.mean([d.position for d in active], axis=0) if active_count else None
 
         for drone in self.drones:
             if not drone.active:
                 new_velocities.append(np.zeros(2))
                 continue
-
             neighbors = self.get_neighbors(drone)
             r_loc = self.local_score(drone, goal, neighbors)
             r_grp = self.group_score(neighbors, active_count, center)
-            step_scores.append(
-                {"local": r_loc, "group": r_grp, "total": ALPHA * r_loc + BETA * r_grp}
-            )
+            step_scores.append({"local": r_loc, "group": r_grp,
+                                "total": ALPHA * r_loc + BETA * r_grp})
             k_rep, k_coh, k_goal = self.adaptive_gains(r_loc, r_grp)
-
-            sep = self.separation(drone, neighbors)
-            ali = self.alignment(drone, neighbors)
-            coh = self.cohesion(drone, neighbors)
-            slot = self.slot_force(drone)
-            g = self.goal_force(drone, goal)
-            heal = self.self_healing(drone)
-
             total_force = (
-                k_rep * sep
-                + 0.7 * ali
-                + k_coh * coh
-                + 1.0 * slot
-                + k_goal * g
-                + 0.4 * heal
+                k_rep * self.separation(drone, neighbors)
+                + 0.7 * self.alignment(drone, neighbors)
+                + k_coh * self.cohesion(drone, neighbors)
+                + self.slot_force(drone)
+                + k_goal * self.goal_force(drone, goal)
+                + 0.4 * self.self_healing(drone)
             )
-
             new_vel = drone.velocity + total_force * dt
             speed = float(np.linalg.norm(new_vel))
             if speed > V_MAX:
-                new_vel = new_vel * (V_MAX / speed)
+                new_vel *= V_MAX / speed
             new_velocities.append(new_vel)
 
         for i, drone in enumerate(self.drones):
             if drone.active:
                 drone.velocity = new_velocities[i]
-                drone.position = drone.position + drone.velocity * dt
                 drone.position = np.clip(
-                    drone.position, -self.world_size / 2, self.world_size / 2
+                    drone.position + drone.velocity * dt,
+                    -self.world_size / 2, self.world_size / 2
                 )
 
         self.history.append([d.position.copy() for d in self.drones])
-
         ferr = self.formation_error()
         ncoll = self.near_collision_count()
-
         if step_scores:
             entry = {
                 "step": step,
@@ -367,21 +352,18 @@ class EDCSSwarm:
             self.score_log.append(entry)
             self.metrics_log.append(entry)
 
-        # Recovery: after loss, when formation error falls back near pre-loss level
-        if (
-            self.loss_step is not None
-            and self.recovery_step is None
-            and step > self.loss_step
-            and self.recovery_tracking_available
-        ):
+        if (self.loss_step is not None and self.recovery_step is None
+                and step > self.loss_step and self.recovery_tracking_available):
             recovery_error = self.formation_error(self.recovery_ids)
-            threshold = max(RECOVERY_ERROR_THRESHOLD, (self.recovery_baseline_error or 0.0) * 1.15)
+            threshold = max(RECOVERY_ERROR_THRESHOLD,
+                            (self.recovery_baseline_error or 0.0) * 1.15)
             if recovery_error <= threshold:
                 self.recovery_streak_count += 1
             else:
                 self.recovery_streak_count = 0
             if self.recovery_streak_count >= RECOVERY_STABLE_STEPS:
                 self.recovery_step = step
+
 
     def simulate_drone_loss(self, drone_id: int, step: int):
         if step <= 0:
@@ -402,9 +384,10 @@ class EDCSSwarm:
         target.active = False
         print(
             f"⚠️  Drone {drone_id} disabled at step {step} "
-            f"(pre-loss formation error={self.pre_loss_error:.2f}; "
+            f"(pre-loss error={self.pre_loss_error:.2f}; "
             f"survivor baseline={self.recovery_baseline_error if self.recovery_baseline_error is not None else 'unavailable'})"
         )
+
 
     def export_csv(self, path: str = "edcs_metrics.csv"):
         if not self.metrics_log:
@@ -426,15 +409,11 @@ class EDCSSwarm:
         print(f"Metrics written: {path}")
 
     def summary_report(self) -> str:
-        lines = []
-        lines.append("=" * 60)
-        lines.append("EDCS PROTOTYPE SUMMARY")
-        lines.append("=" * 60)
+        lines = ["=" * 60, "EDCS PROTOTYPE SUMMARY", "=" * 60]
         lines.append(f"Drones (start):     {self.n_drones}")
         lines.append(f"Formation pattern:  {self.formation}")
-        lines.append(f"Temp GPS reference: #{self.ref_id} (role cleared after chain)")
+        lines.append(f"Simulated reference: #{self.ref_id} (no GPS input)")
         lines.append(f"Formation ready:    {self.formation_ready}")
-
         if self.metrics_log:
             final = self.metrics_log[-1]
             ferrs = [m["formation_error"] for m in self.metrics_log]
@@ -444,29 +423,24 @@ class EDCSSwarm:
             lines.append(f"Min formation error:   {float(np.min(ferrs)):.2f}")
             lines.append(f"Near-collision pair-step observations (sum): {int(np.sum(colls))}")
             lines.append(f"Final active drones:   {final['active']}")
-
         if self.loss_step is not None:
             lines.append(f"Loss step:             {self.loss_step}")
             lines.append(f"Pre-loss form. error:  {self.pre_loss_error:.2f}")
             if self.recovery_step is not None:
-                lines.append(
-                    f"Recovery step:         {self.recovery_step} "
-                    f"(+{self.recovery_step - self.loss_step} steps)"
-                )
+                lines.append(f"Recovery step:         {self.recovery_step} "
+                              f"(+{self.recovery_step - self.loss_step} steps)")
             else:
-                lines.append(
-                    f"Recovery step:         not confirmed within run "
-                    f"(need {RECOVERY_STABLE_STEPS} consecutive stable steps)"
-                )
+                lines.append(f"Recovery step:         not confirmed "
+                              f"(need {RECOVERY_STABLE_STEPS} consecutive stable steps)")
             if self.recovery_baseline_error is not None:
                 lines.append(f"Survivor baseline error: {self.recovery_baseline_error:.2f}")
                 lines.append(f"Recovery stable streak:  {self.recovery_streak_count}/{RECOVERY_STABLE_STEPS}")
             else:
-                lines.append("Recovery metric:        unavailable (not all survivors have valid slots)")
-
+                lines.append("Recovery metric:        unavailable (survivor slot assignment incomplete)")
         lines.append("Core: deterministic local rules — no AI learning, no permanent leader")
         lines.append("=" * 60)
         return "\n".join(lines)
+
 
     def plot(self, step: int, goal: Optional[np.ndarray] = None):
         plt.figure(figsize=(10, 10))
