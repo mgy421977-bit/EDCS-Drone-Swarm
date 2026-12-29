@@ -86,3 +86,17 @@ Not yet verified:
 - Tests have been added but have **not been executed** in this environment.
 - No runtime metrics, convergence, recovery, or collision claims are established by this checkpoint.
 - Local-neighbor self-healing and recovery/collision metric semantics remain open audit items.
+
+
+## Second implementation checkpoint
+
+Completed on `audit/edcs-validation`:
+- `self_healing()` now receives the already-computed neighbor list and selects its closest member; it no longer scans all active drones globally.
+- Recovery baseline is now measured over the surviving cohort (the drone about to be disabled is excluded before the loss), so pre/post-loss errors compare the same set of drones.
+- Direct calls to `simulate_drone_loss()` reject unknown IDs and repeated loss of an already inactive drone.
+- Added regression tests for local-neighbor-only healing, survivor-cohort baseline consistency, and invalid/repeated loss requests.
+
+Still not verified:
+- The test suite has not been executed in this environment.
+- This remains a single-process simulation using shared in-memory positions; local-neighbor logic is a simulation abstraction, not proof of distributed radio communication.
+- Recovery still means the survivor cohort's mean slot error crosses a configured threshold; it does not establish flight safety or successful physical re-formation.
