@@ -100,3 +100,10 @@ Still not verified:
 - The test suite has not been executed in this environment.
 - This remains a single-process simulation using shared in-memory positions; local-neighbor logic is a simulation abstraction, not proof of distributed radio communication.
 - Recovery still means the survivor cohort's mean slot error crosses a configured threshold; it does not establish flight safety or successful physical re-formation.
+
+
+## Automated test pipeline
+
+- Added `requirements-dev.txt` with pytest.
+- Added `.github/workflows/edcs-validation.yml` to run the regression suite on pushes to this audit branch and on pull requests targeting `main`.
+- At the time of this update, GitHub reports no workflow runs for this branch yet. Therefore CI status is pending and no passing test result is claimed.
