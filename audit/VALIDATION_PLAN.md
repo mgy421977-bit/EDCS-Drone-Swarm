@@ -71,3 +71,18 @@ Do not describe design proposals as implemented features or simulation results a
 ## 8. Non-goals
 
 This validation branch does not add real radio networking, Bluetooth, RSSI, IMU/EKF fusion, 3D physics, flight control, or hardware integration. Those require separate implementation and validation work.
+
+
+## Implementation checkpoint
+
+Completed on `audit/edcs-validation`:
+- Added an optional `--seed` argument and a per-swarm NumPy random generator.
+- Replaced global random calls for initial drone positions and velocities with the per-swarm generator.
+- Implemented seeded random formation-slot generation; `random` no longer falls through to grid.
+- Added CLI checks for drone count, step count, plot interval, loss drone ID, and loss step.
+- Added focused regression tests for reproducible initialization, seed variation, random-slot reproducibility, and slot counts.
+
+Not yet verified:
+- Tests have been added but have **not been executed** in this environment.
+- No runtime metrics, convergence, recovery, or collision claims are established by this checkpoint.
+- Local-neighbor self-healing and recovery/collision metric semantics remain open audit items.
