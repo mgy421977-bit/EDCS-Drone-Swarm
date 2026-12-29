@@ -234,14 +234,11 @@ class EDCSSwarm:
             return np.zeros(2)
         return 0.8 * delta / dist
 
-    def self_healing(self, drone: Drone) -> np.ndarray:
-        if not drone.active:
+    def self_healing(self, drone: Drone, neighbors: List[Drone]) -> np.ndarray:
+        """Apply the healing pull using only the caller's current local neighbors."""
+        if not drone.active or not neighbors:
             return np.zeros(2)
-        active_neighbors = [d for d in self.drones if d.id != drone.id and d.active]
-        if not active_neighbors:
-            return np.zeros(2)
-        distances = [np.linalg.norm(drone.position - n.position) for n in active_neighbors]
-        closest = active_neighbors[int(np.argmin(distances))]
+        closest = min(neighbors, key=lambda n: np.linalg.norm(drone.position - n.position))
         return 0.3 * (closest.position - drone.position)
 
     def local_score(
@@ -286,11 +283,14 @@ class EDCSSwarm:
     # ------------------------------------------------------------------
     # Metrics
     # ------------------------------------------------------------------
-    def formation_error(self) -> float:
-        errs = []
-        for d in self.drones:
-            if d.active and d.slot is not None:
-                errs.append(float(np.linalg.norm(d.position - d.slot)))
+    def formation_error(self, exclude_ids: Optional[Set[int]] = None) -> float:
+        """Mean slot error for active drones, optionally excluding selected IDs."""
+        excluded = exclude_ids or set()
+        errs = [
+            float(np.linalg.norm(d.position - d.slot))
+            for d in self.drones
+            if d.active and d.id not in excluded and d.slot is not None
+        ]
         return float(np.mean(errs)) if errs else 0.0
 
     def near_collision_count(self) -> int:
@@ -330,7 +330,7 @@ class EDCSSwarm:
             coh = self.cohesion(drone, neighbors)
             slot = self.slot_force(drone)
             g = self.goal_force(drone, goal)
-            heal = self.self_healing(drone)
+            heal = self.self_healing(drone, neighbors)
 
             total_force = (
                 k_rep * sep
@@ -381,16 +381,20 @@ class EDCSSwarm:
                 self.recovery_step = step
 
     def simulate_drone_loss(self, drone_id: int, step: int):
-        self.pre_loss_error = self.formation_error()
+        if not 0 <= drone_id < self.n_drones:
+            raise ValueError(f"drone_id must be between 0 and {self.n_drones - 1}")
+        target = self.drones[drone_id]
+        if not target.active:
+            raise ValueError(f"drone {drone_id} is already inactive")
+
+        # Compare the same surviving cohort before and after the loss.
+        self.pre_loss_error = self.formation_error(exclude_ids={drone_id})
         self.loss_step = step
-        for drone in self.drones:
-            if drone.id == drone_id:
-                drone.active = False
-                print(
-                    f"⚠️  Drone {drone_id} disabled at step {step} "
-                    f"(pre-loss formation error={self.pre_loss_error:.2f})"
-                )
-                break
+        target.active = False
+        print(
+            f"⚠️  Drone {drone_id} disabled at step {step} "
+            f"(survivor baseline formation error={self.pre_loss_error:.2f})"
+        )
 
     def export_csv(self, path: str = "edcs_metrics.csv"):
         if not self.metrics_log:
@@ -433,7 +437,7 @@ class EDCSSwarm:
 
         if self.loss_step is not None:
             lines.append(f"Loss step:             {self.loss_step}")
-            lines.append(f"Pre-loss form. error:  {self.pre_loss_error:.2f}")
+            lines.append(f"Survivor baseline error: {self.pre_loss_error:.2f}")
             if self.recovery_step is not None:
                 lines.append(
                     f"Recovery step:         {self.recovery_step} "
