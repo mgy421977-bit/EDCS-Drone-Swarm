@@ -60,12 +60,14 @@ class EDCSSwarm:
         world_size: float = 100.0,
         neighbor_radius: float = 18.0,
         slot_spacing: float = 8.0,
+        seed: Optional[int] = None,
     ):
         self.n_drones = n_drones
         self.world_size = world_size
         self.neighbor_radius = neighbor_radius
         self.formation = formation
         self.slot_spacing = slot_spacing
+        self.rng = np.random.default_rng(seed)
         self.drones: List[Drone] = []
         self.history: List[List[np.ndarray]] = []
         self.score_log: List[dict] = []
@@ -84,8 +86,8 @@ class EDCSSwarm:
 
     def _scatter_drones(self):
         for i in range(self.n_drones):
-            pos = np.random.uniform(-35, 35, 2).astype(float)
-            vel = np.random.uniform(-0.5, 0.5, 2).astype(float)
+            pos = self.rng.uniform(-35, 35, 2).astype(float)
+            vel = self.rng.uniform(-0.5, 0.5, 2).astype(float)
             self.drones.append(Drone(position=pos, velocity=vel, id=i))
 
     def _build_slot_pattern(self) -> List[np.ndarray]:
@@ -96,6 +98,13 @@ class EDCSSwarm:
             r = max(12.0, s * n / (2 * np.pi))
             return [
                 np.array([r * np.cos(a), r * np.sin(a)], dtype=float) for a in angles
+            ]
+        if self.formation == "random":
+            # Reproducible random slot coordinates within the formation area.
+            half_width = max(s, s * np.sqrt(n) / 2)
+            return [
+                self.rng.uniform(-half_width, half_width, 2).astype(float)
+                for _ in range(n)
             ]
         side = int(np.ceil(np.sqrt(n)))
         slots = []
@@ -535,21 +544,32 @@ def main():
         "--formation", type=str, default="grid", choices=["grid", "circle", "random"]
     )
     parser.add_argument("--steps", type=int, default=250)
+    parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducible runs")
     parser.add_argument("--loss", type=int, default=None)
     parser.add_argument("--loss_step", type=int, default=80)
     parser.add_argument("--plot_every", type=int, default=25)
     parser.add_argument("--csv", type=str, default="edcs_metrics.csv")
     args = parser.parse_args()
+    if args.drones < 1:
+        parser.error("--drones must be at least 1")
+    if args.steps < 0:
+        parser.error("--steps must be 0 or greater")
+    if args.plot_every < 1:
+        parser.error("--plot_every must be at least 1")
+    if args.loss is not None and not 0 <= args.loss < args.drones:
+        parser.error("--loss must identify an existing drone (0-based ID)")
+    if args.loss is not None and not 1 <= args.loss_step <= args.steps:
+        parser.error("--loss_step must be between 1 and --steps when --loss is set")
 
     print("=" * 60)
     print("EDCS — Emergent Drone Coordination System (prototype)")
     print("Scatter → GPS one-shot → signal chain → local rules only")
     print("=" * 60)
 
-    swarm = EDCSSwarm(n_drones=args.drones, formation=args.formation)
+    swarm = EDCSSwarm(n_drones=args.drones, formation=args.formation, seed=args.seed)
     goal = np.array([0.0, 40.0])
 
-    print(f"\nDrones: {args.drones} | Formation: {args.formation} | Steps: {args.steps}")
+    print(f"\nDrones: {args.drones} | Formation: {args.formation} | Steps: {args.steps} | Seed: {args.seed}")
     if args.loss is not None:
         print(f"Loss test: drone {args.loss} at step {args.loss_step}")
 
