@@ -90,6 +90,17 @@ EDCS is a **research / simulation prototype**. It is **not** an operational or c
 
 ---
 
+## Investor Materials
+
+Investor briefing materials (technical dossier and overview video) for EDCS 2.0 are available on request.  
+These materials describe the intended architecture and research targets. Performance figures in external briefings are design objectives under evaluation; they are not field-proven results of this repository.
+
+Contact: info@vitavoltglobal.com
+
+Highway / autonomous road research remains a separate algorithm study (see issue #3). No vehicle control integration is present in this codebase.
+
+---
+
 ## Core Value Proposition
 
 Most existing drone swarm systems rely on centralized command-and-control. This creates critical weaknesses:
