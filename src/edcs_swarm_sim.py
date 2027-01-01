@@ -50,6 +50,7 @@ class Drone:
     active: bool = True
     has_ref: bool = False
     slot: Optional[np.ndarray] = None
+    rel_slot: Optional[np.ndarray] = None
 
 
 class EDCSSwarm:
@@ -110,7 +111,8 @@ class EDCSSwarm:
         if not active:
             return
 
-        ref = min(active, key=lambda d: d.id)
+        center = np.mean([d.position for d in active], axis=0)
+        ref = min(active, key=lambda d: np.linalg.norm(d.position - center))
         self.ref_id = ref.id
         self.ref_active = True
         ref.has_ref = True
@@ -172,6 +174,12 @@ class EDCSSwarm:
 
         self.ref_active = False
         self.formation_ready = True
+        # Store relative offsets so formation can translate
+        if self.formation_ready:
+            center = np.mean([d.position for d in active if d.slot is not None], axis=0)
+            for d in active:
+                if d.slot is not None:
+                    d.rel_slot = d.slot - center
         self.chain_log.append(
             f"Reference role ended. Formation signal delivered to {len(informed)}/{len(active)} drones."
         )
@@ -228,11 +236,11 @@ class EDCSSwarm:
     def self_healing(self, drone: Drone) -> np.ndarray:
         if not drone.active:
             return np.zeros(2)
-        active_neighbors = [d for d in self.drones if d.id != drone.id and d.active]
-        if not active_neighbors:
+        neighbors = self.get_neighbors(drone)
+        if not neighbors:
             return np.zeros(2)
-        distances = [np.linalg.norm(drone.position - n.position) for n in active_neighbors]
-        closest = active_neighbors[int(np.argmin(distances))]
+        distances = [np.linalg.norm(drone.position - n.position) for n in neighbors]
+        closest = neighbors[int(np.argmin(distances))]
         return 0.3 * (closest.position - drone.position)
 
     def local_score(
@@ -258,12 +266,14 @@ class EDCSSwarm:
         active_count: int,
         formation_center: Optional[np.ndarray],
     ) -> float:
-        N = max(1, active_count)
+        # Local only: do not use global active_count or global center
+        N = max(1, len(neighbors) + 1)
         r_neighbors = len(neighbors) / N
-        if neighbors and formation_center is not None:
-            dists = [np.linalg.norm(n.position - formation_center) for n in neighbors]
+        if neighbors:
+            local_center = np.mean([n.position for n in neighbors], axis=0)
+            dists = [np.linalg.norm(n.position - local_center) for n in neighbors]
             sigma = float(np.std(dists)) if len(dists) > 1 else 0.0
-            r_form = 1.0 - min(1.0, sigma / 20.0)
+            r_form = 1.0 - min(1.0, sigma / 15.0)
         else:
             r_form = 0.5
         return W_F * r_form + W_N * r_neighbors
@@ -302,6 +312,11 @@ class EDCSSwarm:
         center = (
             np.mean([d.position for d in active], axis=0) if active_count else None
         )
+        # Keep slots relative to moving formation center
+        if center is not None:
+            for d in active:
+                if getattr(d, "rel_slot", None) is not None:
+                    d.slot = center + d.rel_slot
 
         for drone in self.drones:
             if not drone.active:
@@ -539,7 +554,10 @@ def main():
     parser.add_argument("--loss_step", type=int, default=80)
     parser.add_argument("--plot_every", type=int, default=25)
     parser.add_argument("--csv", type=str, default="edcs_metrics.csv")
+    parser.add_argument("--seed", type=int, default=None, help="RNG seed for reproducibility")
     args = parser.parse_args()
+    if args.seed is not None:
+        np.random.seed(args.seed)
 
     print("=" * 60)
     print("EDCS — Emergent Drone Coordination System (prototype)")
@@ -547,7 +565,7 @@ def main():
     print("=" * 60)
 
     swarm = EDCSSwarm(n_drones=args.drones, formation=args.formation)
-    goal = np.array([0.0, 40.0])
+    goal = None  # no shared absolute target; formation is local
 
     print(f"\nDrones: {args.drones} | Formation: {args.formation} | Steps: {args.steps}")
     if args.loss is not None:
